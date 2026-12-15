@@ -1,12 +1,17 @@
 use std::env;
+use std::fs;
+use std::path::PathBuf;
 use std::time::Duration;
 use dotenvy::dotenv;
+use rand::random_range;
 
 use serenity::async_trait;
-use serenity::builder::{CreateMessage, CreatePoll, CreatePollAnswer};
-use serenity::model::channel::Message;
+use serenity::builder::{CreateAttachment, CreateMessage, CreatePoll, CreatePollAnswer};
+use serenity::model::channel::{Message, ReactionType};
 use serenity::model::gateway::Ready;
 use serenity::prelude::*;
+
+const BABY_EMOJIS: &[char] = &['🥹', '🥰', '👶', '🍼', '✨', '💖', '🧸', '😍'];
 
 struct Handler;
 
@@ -16,15 +21,70 @@ pub async fn send_message(msg: &Message, ctx: &Context, reply: &str) {
     }
 }
 
+fn is_image_file(path: &PathBuf) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+
+    match path.extension().and_then(|ext| ext.to_str()).map(str::to_lowercase) {
+        Some(ext) => matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "gif" | "webp"),
+        None => false,
+    }
+}
+
+async fn send_baby(msg: &Message, ctx: &Context) {
+    let entries = match fs::read_dir("resources") {
+        Ok(entries) => entries,
+        Err(why) => {
+            println!("Error reading resources directory: {why:?}");
+            send_message(msg, ctx, "Could not access the `resources` folder.").await;
+            return;
+        }
+    };
+
+    let images: Vec<PathBuf> = entries
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .filter(is_image_file)
+        .collect();
+
+    if images.is_empty() {
+        send_message(msg, ctx, "No images found in `resources`.").await;
+        return;
+    }
+
+    let image_index = random_range(0..images.len());
+    let chosen_path = &images[image_index];
+
+    match CreateAttachment::path(chosen_path).await {
+        Ok(file) => {
+            let builder = CreateMessage::new().add_file(file);
+            match msg.channel_id.send_message(&ctx.http, builder).await {
+                Ok(sent_msg) => {
+                    let emoji_index = random_range(0..BABY_EMOJIS.len());
+                    let reaction = ReactionType::Unicode(BABY_EMOJIS[emoji_index].to_string());
+                    if let Err(why) = sent_msg.react(&ctx.http, reaction).await {
+                        println!("Error adding reaction: {why:?}");
+                    }
+                }
+                Err(why) => {
+                    println!("Error sending image: {why:?}");
+                }
+            }
+        }
+        Err(why) => {
+            println!("Error loading image {:?}: {why:?}", chosen_path);
+            send_message(msg, ctx, "Could not load the image.").await;
+        }
+    }
+}
+
 async fn create_poll(msg: &Message, ctx: &Context, raw_args: &str) {
-    // Expected format: !poll Question? | Option 1 | Option 2
     let parts: Vec<&str> = raw_args
         .split('|')
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .collect();
 
-    // Discord requires a question and 2 to 10 answers
     if parts.len() < 3 || parts.len() > 11 {
         send_message(
             msg,
@@ -44,7 +104,7 @@ async fn create_poll(msg: &Message, ctx: &Context, raw_args: &str) {
     let poll = CreatePoll::new()
         .question(question)
         .answers(answers)
-        .duration(Duration::from_secs(60 * 60 * 24)); // 24 hours (max 32 days in Discord)
+        .duration(Duration::from_secs(60 * 60 * 24));
 
     let builder = CreateMessage::new().poll(poll);
 
@@ -56,7 +116,6 @@ async fn create_poll(msg: &Message, ctx: &Context, raw_args: &str) {
 #[async_trait]
 impl EventHandler for Handler {
     async fn message(&self, ctx: Context, msg: Message) {
-        // Ignore messages from bots (including itself)
         if msg.author.bot {
             return;
         }
@@ -65,6 +124,8 @@ impl EventHandler for Handler {
 
         if content == "!ping" {
             send_message(&msg, &ctx, "Pong!").await;
+        } else if let Some(_args) = content.strip_prefix("!baby") {
+            send_baby(&msg, &ctx).await;
         } else if let Some(args) = content.strip_prefix("!poll") {
             create_poll(&msg, &ctx, args).await;
         }
