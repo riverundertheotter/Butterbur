@@ -1,3 +1,4 @@
+use core::num;
 use std::env;
 use std::fs;
 use std::fs::File;
@@ -5,6 +6,7 @@ use std::io::{self, BufRead};
 use std::path::Path;
 use std::path::PathBuf;
 use std::time::Duration;
+use std::vec;
 use dotenvy::dotenv;
 use rand::random_range;
 
@@ -24,10 +26,33 @@ pub async fn send_message(msg: &Message, ctx: &Context, reply: &str) {
     }
 }
 
-pub async fn send_quote(ctx: &Context) {
+pub async fn send_quote(ctx: &Context, msg: &Message) {
     // Generate a random index i from 0 -> quotefile.txt.len() -1
     // Read input from file until index i
     // Call send_message to send the quote
+    let mut quotes : Vec<String> = vec![];
+    // check if exists at current path
+    if let Ok(lines) = read_lines("../resources/quotes.txt") {
+        // consume the iterator, returns (optionally) a string
+        for line in lines.map_while(Result::ok) {
+            quotes.push(line);
+        }
+    }
+    let idx: usize = random_range(0..=quotes.len());
+    let reply: &str;
+    if idx < 1 {
+        reply = "Error! Quote file is empty :("
+    } else {
+        reply = &quotes[idx];
+    }
+
+    send_message(msg, ctx, reply);
+}
+
+fn read_lines<P>(filename: P) -> io::Result<io::Lines<io::BufReader<File>>>
+where P: AsRef<Path>, {
+    let file = File::open(filename)?;
+    Ok(io::BufReader::new(file).lines())
 }
 
 fn is_image_file(path: &PathBuf) -> bool {
@@ -139,7 +164,7 @@ impl EventHandler for Handler {
             create_poll(&msg, &ctx, args).await;
         } else if let Some(args) = content.strip_prefix("!quote") {
             // TODO: Quote of the Day
-            send_quote(&ctx).await;
+            send_quote(&msg, &ctx).await;
         }
     }
 
