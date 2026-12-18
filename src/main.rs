@@ -1,5 +1,8 @@
 use std::env;
 use std::fs;
+use std::fs::File;
+use std::io::{self, BufRead};
+use std::path::Path;
 use std::path::PathBuf;
 use std::time::Duration;
 use dotenvy::dotenv;
@@ -19,6 +22,12 @@ pub async fn send_message(msg: &Message, ctx: &Context, reply: &str) {
     if let Err(why) = msg.channel_id.say(&ctx.http, reply).await {
         println!("Error sending message: {why:?}");
     }
+}
+
+pub async fn send_quote(ctx: &Context) {
+    // Generate a random index i from 0 -> quotefile.txt.len() -1
+    // Read input from file until index i
+    // Call send_message to send the quote
 }
 
 fn is_image_file(path: &PathBuf) -> bool {
@@ -128,6 +137,9 @@ impl EventHandler for Handler {
             send_baby(&msg, &ctx).await;
         } else if let Some(args) = content.strip_prefix("!poll") {
             create_poll(&msg, &ctx, args).await;
+        } else if let Some(args) = content.strip_prefix("!quote") {
+            // TODO: Quote of the Day
+            send_quote(&ctx).await;
         }
     }
 
