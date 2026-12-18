@@ -1,4 +1,5 @@
 Author: River Cook
+
 License: TBD
 
 Butterbur is a discord bot I am creating for personal use.
