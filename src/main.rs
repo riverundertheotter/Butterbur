@@ -146,7 +146,12 @@ async fn create_poll(msg: &Message, ctx: &Context, raw_args: &str) {
 #[async_trait]
 impl EventHandler for Handler {
     async fn message(&self, ctx: Context, msg: Message) {
-        if msg.author.bot {
+        let channel_id: u64 = env::var("GENERAL_CHAT_ID")
+                .expect("Expected GENERAL_CHAT_ID in .env")
+                .trim()
+                .parse()
+                .expect("GENERAL_CHAT_ID must be a valid u64");
+        if msg.author.bot || msg.channel_id !=  ChannelId::new(channel_id) {
             return;
         }
 
@@ -155,7 +160,9 @@ impl EventHandler for Handler {
         let content = msg.content.trim();
 
         if content == "!ping" {
-            send_message(id, &ctx, "Pong!").await;
+            send_message(id, &ctx, "pong!").await;
+        } else if content == "!bing" {
+            send_message(id, &ctx, "bong! fuck ya life!").await;
         } else if let Some(_args) = content.strip_prefix("!baby") {
             send_baby(&msg, &ctx).await;
         } else if let Some(args) = content.strip_prefix("!poll") {
