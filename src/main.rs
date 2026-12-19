@@ -26,10 +26,24 @@ pub async fn send_message(id: ChannelId , ctx: &Context, reply: &str) {
     }
 }
 
-pub async fn send_quote(id: ChannelId, ctx: &Context) {
-    // Generate a random index i from 0 -> quotefile.txt.len() -1
-    // Read input from file until index i
-    // Call send_message to send the quote
+pub async fn quote_of_the_day(ctx: &Context) {
+    // TODO: Change general chat id to bot chat id
+    let channel_id: u64 = env::var("GENERAL_CHAT_ID")
+        .expect("Expected GENERAL_CHAT_ID in .env")
+        .trim()
+        .parse()
+        .expect("GENERAL_CHAT_ID must be a valid u64");
+    // Update time_since_last_quote_of_day.txt
+    let current_time = Utc::now().timestamp();
+    let last_quote_time = fs::read_to_string("resources/last_quote_time.txt")
+        .expect("Error: Last waking time cannot be determined.")
+        .trim()
+        .parse::<i64>()
+        .expect("Error: Invalid timestamp in last_quote_time.txt");
+    let period = (current_time - last_quote_time).abs();
+    let day_len_s = 24 * 60 * 60; // 86,400 seconds
+    let path = "resources/last_quote_time.txt";
+
     let mut quotes : Vec<String> = vec![];
     // check if exists at current path
     if let Ok(lines) = read_lines("resources/quotes/quotes.txt") {
@@ -38,11 +52,28 @@ pub async fn send_quote(id: ChannelId, ctx: &Context) {
             quotes.push(line);
         }
     }
-    let idx: usize = random_range(0..=quotes.len() - 1);
-    let mut reply = String::from("Time for another **Quote of the Day**!\n");
-    reply.push_str(&quotes[idx]);
 
-    send_message(id, ctx, &reply).await;
+    if quotes.is_empty() {
+        println!("ERROR: Quotes file is empty!");
+        return;
+    }
+
+    if period >= day_len_s {
+        // Update last time since quote
+        if let Err(why) = fs::write(path, current_time.to_string()) {
+            println!("Error updating {path}: {why:?}");
+        }
+
+        // Generate a random index i from 0 -> quotefile.txt.len() -1
+        // Read input from file until index i
+        // Call send_message to send the quote
+
+        let idx: usize = random_range(0..=quotes.len() - 1);
+        let mut reply = String::from("Time for another **Quote of the Day**!\n");
+        reply.push_str(&quotes[idx]);
+
+        send_message(ChannelId::new(channel_id), ctx, &reply).await;
+    }
 }
 
 fn read_lines<P>(filename: P) -> io::Result<io::Lines<io::BufReader<File>>>
@@ -188,26 +219,22 @@ async fn ready(&self, ctx: Context, ready: Ready) {
             .trim()
             .parse::<i64>()
             .expect("Error: Invalid timestamp in last_time.txt");
-
         let period = (current_time - last_time).abs();
-        let day_len_s = 24 * 60 * 60; // 86,400 seconds
-
+        // TODO: Make a log tier system and a log file output
         println!("Time since last boot: {period}");
 
-        if period >= day_len_s {
-            let channel_id: u64 = env::var("GENERAL_CHAT_ID")
-                .expect("Expected GENERAL_CHAT_ID in .env")
-                .trim()
-                .parse()
-                .expect("GENERAL_CHAT_ID must be a valid u64");
-
-            send_quote(ChannelId::new(channel_id), &ctx).await;
-
-            // Update last_time.txt so it resets the 24-hour clock
-            if let Err(why) = fs::write("resources/last_time.txt", current_time.to_string()) {
-                println!("Error updating last_time.txt: {why:?}");
-            }
+        if let Err(why) = fs::write("resources/last_time.txt", current_time.to_string()) {
+            println!("Error updating last_time.txt: {why:?}");
         }
+
+        tokio::spawn(async move {
+            loop {
+                println!("Running check for quote of the day...");
+                quote_of_the_day(&ctx).await;
+                tokio::time::sleep(Duration::from_secs(60 * 60)).await;
+            }
+        });
+
     }
 }
 
