@@ -146,16 +146,26 @@ async fn create_poll(msg: &Message, ctx: &Context, raw_args: &str) {
 #[async_trait]
 impl EventHandler for Handler {
     async fn message(&self, ctx: Context, msg: Message) {
-        let channel_id: u64 = env::var("GENERAL_CHAT_ID")
-                .expect("Expected GENERAL_CHAT_ID in .env")
-                .trim()
-                .parse()
-                .expect("GENERAL_CHAT_ID must be a valid u64");
-
+        if msg.author.bot {
+            return;
+        }
+        
         let id = msg.channel_id;
         let content = msg.content.trim();
 
-        if msg.author.bot || (msg.channel_id !=  channel_id && content != "!baby") {
+        if content.starts_with("!baby") {
+            send_baby(&msg, &ctx).await;
+            return;
+        }
+
+        // Everything below is restricted to GENERAL_CHAT_ID
+        let general_id: u64 = env::var("GENERAL_CHAT_ID")
+            .expect("Expected GENERAL_CHAT_ID in .env")
+            .trim()
+            .parse()
+            .expect("GENERAL_CHAT_ID must be a valid u64");
+
+        if id != ChannelId::new(general_id) {
             return;
         }
 
