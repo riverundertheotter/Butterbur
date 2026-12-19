@@ -151,19 +151,19 @@ impl EventHandler for Handler {
                 .trim()
                 .parse()
                 .expect("GENERAL_CHAT_ID must be a valid u64");
-        if msg.author.bot || msg.channel_id !=  ChannelId::new(channel_id) {
-            return;
-        }
 
         let id = msg.channel_id;
-
         let content = msg.content.trim();
+
+        if msg.author.bot || msg.channel_id !=  ChannelId::new(channel_id) && content != "!baby" {
+            return;
+        }
 
         if content == "!ping" {
             send_message(id, &ctx, "pong!").await;
         } else if content == "!bing" {
             send_message(id, &ctx, "bong! fuck ya life!").await;
-        } else if let Some(_args) = content.strip_prefix("!baby") {
+        } else if content == "!baby" {
             send_baby(&msg, &ctx).await;
         } else if let Some(args) = content.strip_prefix("!poll") {
             create_poll(&msg, &ctx, args).await;
