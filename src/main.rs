@@ -149,7 +149,7 @@ impl EventHandler for Handler {
         if msg.author.bot {
             return;
         }
-        
+
         let id = msg.channel_id;
         let content = msg.content.trim();
 
@@ -173,8 +173,6 @@ impl EventHandler for Handler {
             send_message(id, &ctx, "pong!").await;
         } else if content == "!bing" {
             send_message(id, &ctx, "bong! fuck ya life!").await;
-        } else if content == "!baby" {
-            send_baby(&msg, &ctx).await;
         } else if let Some(args) = content.strip_prefix("!poll") {
             create_poll(&msg, &ctx, args).await;
         }
