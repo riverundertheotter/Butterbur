@@ -154,6 +154,7 @@ impl EventHandler for Handler {
         let content = msg.content.trim();
 
         if content.starts_with("!baby") {
+            println!("Baby technology requested...");
             send_baby(&msg, &ctx).await;
             return;
         }
