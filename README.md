@@ -7,7 +7,7 @@
 
 ## AI Disclosure
 
-Portions of this project—including Rust troubleshooting and documentation were developed with guidance and assistance from Google Gemini.
+Portions of this project, including Rust troubleshooting and documentation were developed with guidance and assistance from Google Gemini.
 
 ## Updating & Running on the Raspberry Pi
 
