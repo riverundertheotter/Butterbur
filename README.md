@@ -1,6 +1,6 @@
 # bocchibot
 
-**Author:** River Cook
+**Author:** River Cook  
 **License:** MIT
 
 `bocchibot` is a Discord bot built in Rust for personal use. Anyone is free to use, modify, or host it, and contributions are welcome. This open-source project will continue to be developed at my own pace.
