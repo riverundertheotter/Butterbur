@@ -8,5 +8,6 @@ edition = "2024"
 chrono = "0.4.45"
 dotenvy = "0.15.7"
 rand = "0.10.4"
+recurring = "0.2.0"
 serenity = "0.12"
 tokio = { version = "1.0", features = ["macros", "rt-multi-thread"] }

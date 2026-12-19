@@ -1,4 +1,3 @@
-use core::num;
 use std::env;
 use std::fs;
 use std::fs::File;
@@ -6,10 +5,11 @@ use std::io::{self, BufRead};
 use std::path::Path;
 use std::path::PathBuf;
 use std::time::Duration;
-use std::vec;
+use chrono::Utc;
 use dotenvy::dotenv;
 use rand::random_range;
 
+use serenity::all::ChannelId;
 use serenity::async_trait;
 use serenity::builder::{CreateAttachment, CreateMessage, CreatePoll, CreatePollAnswer};
 use serenity::model::channel::{Message, ReactionType};
@@ -20,33 +20,29 @@ const BABY_EMOJIS: &[char] = &['🥹', '🥰', '👶', '🍼', '✨', '💖', '�
 
 struct Handler;
 
-pub async fn send_message(msg: &Message, ctx: &Context, reply: &str) {
-    if let Err(why) = msg.channel_id.say(&ctx.http, reply).await {
+pub async fn send_message(id: ChannelId , ctx: &Context, reply: &str) {
+    if let Err(why) = id.say(&ctx.http, reply).await {
         println!("Error sending message: {why:?}");
     }
 }
 
-pub async fn send_quote(ctx: &Context, msg: &Message) {
+pub async fn send_quote(id: ChannelId, ctx: &Context) {
     // Generate a random index i from 0 -> quotefile.txt.len() -1
     // Read input from file until index i
     // Call send_message to send the quote
     let mut quotes : Vec<String> = vec![];
     // check if exists at current path
-    if let Ok(lines) = read_lines("../resources/quotes.txt") {
+    if let Ok(lines) = read_lines("resources/quotes/quotes.txt") {
         // consume the iterator, returns (optionally) a string
         for line in lines.map_while(Result::ok) {
             quotes.push(line);
         }
     }
-    let idx: usize = random_range(0..=quotes.len());
-    let reply: &str;
-    if idx < 1 {
-        reply = "Error! Quote file is empty :("
-    } else {
-        reply = &quotes[idx];
-    }
+    let idx: usize = random_range(0..=quotes.len() - 1);
+    let mut reply = String::from("Time for another **Quote of the Day**!\n");
+    reply.push_str(&quotes[idx]);
 
-    send_message(msg, ctx, reply);
+    send_message(id, ctx, &reply).await;
 }
 
 fn read_lines<P>(filename: P) -> io::Result<io::Lines<io::BufReader<File>>>
@@ -67,11 +63,11 @@ fn is_image_file(path: &PathBuf) -> bool {
 }
 
 async fn send_baby(msg: &Message, ctx: &Context) {
-    let entries = match fs::read_dir("resources") {
+    let entries = match fs::read_dir("resources/images") {
         Ok(entries) => entries,
         Err(why) => {
             println!("Error reading resources directory: {why:?}");
-            send_message(msg, ctx, "Could not access the `resources` folder.").await;
+            send_message(msg.channel_id, ctx, "Could not access the `resources` folder.").await;
             return;
         }
     };
@@ -82,7 +78,7 @@ async fn send_baby(msg: &Message, ctx: &Context) {
         .collect();
 
     if images.is_empty() {
-        send_message(msg, ctx, "No images found in `resources`.").await;
+        send_message(msg.channel_id, ctx, "No images found in `resources`.").await;
         return;
     }
 
@@ -107,7 +103,7 @@ async fn send_baby(msg: &Message, ctx: &Context) {
         }
         Err(why) => {
             println!("Error loading image {:?}: {why:?}", chosen_path);
-            send_message(msg, ctx, "Could not load the image.").await;
+            send_message(msg.channel_id, ctx, "Could not load the image.").await;
         }
     }
 }
@@ -121,7 +117,7 @@ async fn create_poll(msg: &Message, ctx: &Context, raw_args: &str) {
 
     if parts.len() < 3 || parts.len() > 11 {
         send_message(
-            msg,
+            msg.channel_id,
             ctx,
             "Usage: `!poll Question? | Option 1 | Option 2` (between 2 and 10 options).",
         )
@@ -154,22 +150,48 @@ impl EventHandler for Handler {
             return;
         }
 
+        let id = msg.channel_id;
+
         let content = msg.content.trim();
 
         if content == "!ping" {
-            send_message(&msg, &ctx, "Pong!").await;
+            send_message(id, &ctx, "Pong!").await;
         } else if let Some(_args) = content.strip_prefix("!baby") {
             send_baby(&msg, &ctx).await;
         } else if let Some(args) = content.strip_prefix("!poll") {
             create_poll(&msg, &ctx, args).await;
-        } else if let Some(args) = content.strip_prefix("!quote") {
-            // TODO: Quote of the Day
-            send_quote(&msg, &ctx).await;
         }
     }
 
-    async fn ready(&self, _: Context, ready: Ready) {
+async fn ready(&self, ctx: Context, ready: Ready) {
         println!("{} is connected!", ready.user.name);
+
+        let current_time = Utc::now().timestamp();
+        let last_time = fs::read_to_string("resources/last_time.txt")
+            .expect("Error: Last waking time cannot be determined.")
+            .trim()
+            .parse::<i64>()
+            .expect("Error: Invalid timestamp in last_time.txt");
+
+        let period = (current_time - last_time).abs();
+        let day_len_s = 24 * 60 * 60; // 86,400 seconds
+
+        println!("Time since last boot: {period}");
+
+        if period >= day_len_s {
+            let channel_id: u64 = env::var("GENERAL_CHAT_ID")
+                .expect("Expected GENERAL_CHAT_ID in .env")
+                .trim()
+                .parse()
+                .expect("GENERAL_CHAT_ID must be a valid u64");
+
+            send_quote(ChannelId::new(channel_id), &ctx).await;
+
+            // Update last_time.txt so it resets the 24-hour clock
+            if let Err(why) = fs::write("resources/last_time.txt", current_time.to_string()) {
+                println!("Error updating last_time.txt: {why:?}");
+            }
+        }
     }
 }
 
