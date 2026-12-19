@@ -61,7 +61,7 @@ pub async fn quote_of_the_day(ctx: &Context) {
     if period >= day_len_s {
         // Update last time since quote
         if let Err(why) = fs::write(path, current_time.to_string()) {
-            println!("Error updating {path}: {why:?}");
+            println!("ERROR: Could not update {path}: {why:?}");
         }
 
         // Generate a random index i from 0 -> quotefile.txt.len() -1
@@ -73,6 +73,8 @@ pub async fn quote_of_the_day(ctx: &Context) {
         reply.push_str(&quotes[idx]);
 
         send_message(ChannelId::new(channel_id), ctx, &reply).await;
+    } else {
+        println!("LOG: Duration does not exceed 24 hours. No new quote will be given.")
     }
 }
 
@@ -97,7 +99,7 @@ async fn send_baby(msg: &Message, ctx: &Context) {
     let entries = match fs::read_dir("resources/images") {
         Ok(entries) => entries,
         Err(why) => {
-            println!("Error reading resources directory: {why:?}");
+            println!("ERROR: Couldn't read resources directory: {why:?}");
             send_message(msg.channel_id, ctx, "Could not access the `resources` folder.").await;
             return;
         }
@@ -124,16 +126,16 @@ async fn send_baby(msg: &Message, ctx: &Context) {
                     let emoji_index = random_range(0..BABY_EMOJIS.len());
                     let reaction = ReactionType::Unicode(BABY_EMOJIS[emoji_index].to_string());
                     if let Err(why) = sent_msg.react(&ctx.http, reaction).await {
-                        println!("Error adding reaction: {why:?}");
+                        println!("ERROR: Failed to add reaction: {why:?}");
                     }
                 }
                 Err(why) => {
-                    println!("Error sending image: {why:?}");
+                    println!("ERROR: Failed to send image: {why:?}");
                 }
             }
         }
         Err(why) => {
-            println!("Error loading image {:?}: {why:?}", chosen_path);
+            println!("ERROR: Failed to load image {:?}: {why:?}", chosen_path);
             send_message(msg.channel_id, ctx, "Could not load the image.").await;
         }
     }
@@ -170,7 +172,7 @@ async fn create_poll(msg: &Message, ctx: &Context, raw_args: &str) {
     let builder = CreateMessage::new().poll(poll);
 
     if let Err(why) = msg.channel_id.send_message(&ctx.http, builder).await {
-        println!("Error sending poll: {why:?}");
+        println!("ERROR: Could not send poll: {why:?}");
     }
 }
 
