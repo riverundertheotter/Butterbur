@@ -155,7 +155,7 @@ impl EventHandler for Handler {
         let id = msg.channel_id;
         let content = msg.content.trim();
 
-        if msg.author.bot || msg.channel_id !=  ChannelId::new(channel_id) && content != "!baby" {
+        if msg.author.bot || msg.channel_id !=  1501411480266866750 && content != "!baby" {
             return;
         }
 
